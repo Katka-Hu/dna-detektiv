@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DNA detektív</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500;700&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: hravý, ale presný – laboratórium v mobile
+   IDEA: obrazovka sekvenátora / prehliadač čítaní (tview), kde študent robí prácu bioinformatika
+   PICTURE: samotná hracia plocha – mriežka farebných písmen DNA
+   COLOUR+TYPE: tmavá „noc v labe“ #0E1726, tyrkys #3DDBC4, farby báz A/C/G/T; Space Grotesk + JetBrains Mono
+   LAYOUT: jeden stĺpec do 640px, hore skóre, pod ním úroveň */
+:root{color-scheme:dark;--bg:#0E1726;--panel:#16243B;--line:#2A3B57;--ink:#F5F2EA;--soft:#B8C7D9;--mute:#8095AE;--teal:#3DDBC4;--amber:#F5A524;--A:#4CC38A;--C:#5B9BFF;--G:#F5A524;--T:#F26B6B;--bad:#F26B6B}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',system-ui,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+.mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.bA{color:var(--A)}.bC{color:var(--C)}.bG{color:var(--G)}.bT,.bU{color:var(--T)}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 48px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 14px}
+.logo{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:20px}
+.logo svg{flex:none}
+.score{font-family:'Space Grotesk',sans-serif;font-size:15px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;white-space:nowrap}
+.score b{color:var(--teal);font-size:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.muted{color:var(--soft)}.small{font-size:14px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 18px;border-radius:14px;border:0;background:var(--teal);color:#0E1726;font-weight:600;font-size:16px}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stack{display:flex;flex-direction:column;gap:14px}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.msg{min-height:48px;border-radius:12px;padding:10px 14px;font-size:15px}
+.msg.ok{background:#12332E;color:#BFF5EA}.msg.no{background:#3A1E26;color:#FFD3D3}.msg.info{background:#1B2A44;color:var(--soft)}
+</style>
+<div class="wrap">
+<header class="top">
+<div class="logo"><svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M8 3c0 9 18 19 18 28M26 3c0 9-18 19-18 28" stroke="#3DDBC4" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M10 9h14M13 14h8M13 20h8M10 25h14" stroke="#F5A524" stroke-width="2.5" stroke-linecap="round"/></svg>DNA detektív</div>
+<div class="score" aria-live="polite">body <b id="pts">0</b></div>
+</header>
+<main id="app"></main>
+</div>
+
+<style>
+.hero{display:grid;gap:16px}
+.hero h1{font-size:clamp(30px,8vw,44px)}
+.strip{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:20px;letter-spacing:.2em;overflow:hidden;white-space:nowrap;opacity:.9}
+.levels{display:grid;gap:12px}
+.lvl{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:center;text-align:left;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;min-height:84px}
+.lvl .ic{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;background:#0E1726}
+.lvl h3{font-size:19px}.lvl p{margin:2px 0 0;font-size:14px;color:var(--soft)}
+.lvl .st{font-family:'Space Grotesk',sans-serif;font-size:14px;color:var(--teal);white-space:nowrap}
+.lvl.done{border-color:var(--teal)}
+</style>
+
+<style>
+/* úroveň 1: skladanie */
+.asm{overflow-x:auto;padding:8px 0}
+.grid{display:grid;gap:3px 0;font-family:'JetBrains Mono',monospace;font-weight:700}
+.cell{height:26px;display:grid;place-items:center;font-size:15px}
+.cell.cons{border-bottom:2px solid var(--line)}
+.frags{display:flex;flex-wrap:wrap;gap:10px}
+.frag{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:17px;letter-spacing:.08em;background:#0E1726;border:2px solid var(--line);border-radius:12px;padding:10px 12px;min-height:48px}
+.frag.used{opacity:.25;pointer-events:none}
+</style>
+
+<style>
+/* úroveň 2: bielkovina */
+.dna{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:19px;display:flex;flex-wrap:wrap;gap:6px 10px}
+.cod{padding:4px 6px;border-radius:8px;border:2px solid transparent}
+.cod.on{border-color:var(--amber);background:#2B2A2A}
+.cod.done{opacity:.55}
+.chain{display:flex;flex-wrap:wrap;gap:6px}
+.aa{background:var(--teal);color:#0E1726;border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px}
+.aa.mut{background:var(--bad)}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{min-height:52px;border-radius:14px;border:1px solid var(--line);background:#0E1726;padding:8px 10px;font-size:15px}
+.opt.wrong{border-color:var(--bad);opacity:.5}
+table.code{width:100%;border-collapse:collapse;font-size:14px}
+table.code td{padding:6px 8px;border-bottom:1px solid var(--line)}
+table.code td:first-child{font-family:'JetBrains Mono',monospace;font-weight:700;width:5.5em}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--teal);font-weight:600}
+</style>
+
+<style>
+/* úroveň 3: varianty */
+.pile{display:grid;font-family:'JetBrains Mono',monospace;font-weight:700;user-select:none;touch-action:manipulation}
+.pc{height:24px;display:grid;place-items:center;font-size:15px}
+.pc.ref{height:30px;border-bottom:2px solid var(--line);font-size:16px}
+.pc.dot{color:#6F84A0}
+.pc.hot{background:rgba(245,165,36,.18)}
+.pc.good{background:rgba(61,219,196,.25)}
+.pc.badc{background:rgba(242,107,107,.25)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--soft)}
+</style>
+
+<style>
+.final{text-align:center;display:grid;gap:16px;justify-items:center}
+.big{font-family:'Space Grotesk',sans-serif;font-size:clamp(56px,18vw,96px);font-weight:700;color:var(--teal);line-height:1}
+.badge{font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:700}
+</style>
+
+<style>
+/* úroveň 1: párovanie */
+.lad{display:grid;gap:4px 3px;font-family:'JetBrains Mono',monospace;font-weight:700}
+.tile{height:40px;border-radius:8px;display:grid;place-items:center;font-size:18px;background:#0E1726}
+.slot{height:40px;border-radius:8px;display:grid;place-items:center;font-size:18px;border:2px dashed var(--line)}
+.slot.cur{border-color:var(--amber);border-style:solid;background:#2B2A2A}
+.slot.full{border:0;background:#0E1726}
+.rung{height:26px;display:flex;justify-content:center}
+.rung i{width:6px;border-radius:3px}
+.end{font-size:13px;color:var(--mute);display:grid;place-items:center}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.key{min-height:64px;border-radius:16px;font:700 28px 'JetBrains Mono',monospace;background:#0E1726;border:2px solid var(--line)}
+.fold{width:100%;height:auto;display:block}
+.rbc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;text-align:center}
+.rbc svg{width:100%;max-width:170px;height:auto}
+</style>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const B = s => [...s].map(c => `<span class="b${c}">${c}</span>`).join('');
+const shuffle = (a, r = Math.random) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+let S = { pts: {1: 0, 2: 0, 3: 0, 4: 0}, done: {} };
+try { const s = JSON.parse(localStorage.getItem('dnaDetektiv2') || 'null'); if (s && s.pts && 4 in s.pts) S = s; } catch (e) {}
+const save = () => { try { localStorage.setItem('dnaDetektiv2', JSON.stringify(S)); } catch (e) {} };
+const total = () => S.pts[1] + S.pts[2] + S.pts[3] + S.pts[4];
+const MAX = {1: 19, 2: 30, 3: 26, 4: 40};
+const upd = () => { $('#pts').textContent = total(); };
+const add = (lvl, n) => { S.pts[lvl] = Math.max(0, S.pts[lvl] + n); save(); upd(); };
+const shakeEl = el => { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); };
+
+/* ---------- úvod ---------- */
+const LV = [
+  {id: 1, name: 'Spáruj DNA', d: 'Doplň druhé vlákno: A patrí k T, C ku G.', ic: '<svg width="34" height="30" viewBox="0 0 34 30"><path d="M4 4h26M4 26h26" stroke="#B8C7D9" stroke-width="3" stroke-linecap="round"/><path d="M10 4v11" stroke="#4CC38A" stroke-width="4"/><path d="M10 15v11" stroke="#F26B6B" stroke-width="4"/><path d="M24 4v11" stroke="#5B9BFF" stroke-width="4"/><path d="M24 15v11" stroke="#F5A524" stroke-width="4"/></svg>'},
+  {id: 2, name: 'Poskladaj čítania', d: 'Sekvenátor DNA rozstrihal. Poskladaj kúsky späť.', ic: '<svg width="34" height="26" viewBox="0 0 34 26"><rect x="1" y="3" width="18" height="7" rx="3.5" fill="#5B9BFF"/><rect x="13" y="16" width="20" height="7" rx="3.5" fill="#3DDBC4"/></svg>'},
+  {id: 3, name: 'Z DNA bielkovina', d: 'Prelož gén pre hemoglobín a pozri, ako sa bielkovina zloží.', ic: '<svg width="36" height="20" viewBox="0 0 36 20"><circle cx="6" cy="10" r="5" fill="#3DDBC4"/><circle cx="18" cy="10" r="5" fill="#F5A524"/><circle cx="30" cy="10" r="5" fill="#F26B6B"/></svg>'},
+  {id: 4, name: 'Nájdi variant', d: 'Odhaľ, kde sa pacient líši – a kde sa len pomýlil prístroj.', ic: '<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="12" cy="12" r="8" stroke="#F5F2EA" stroke-width="3" fill="none"/><path d="M18 18l9 9" stroke="#F5F2EA" stroke-width="4" stroke-linecap="round"/><text x="12" y="16" font-size="11" font-weight="700" fill="#F26B6B" text-anchor="middle" font-family="monospace">T</text></svg>'}
+];
+function home() {
+  const allDone = LV.every(l => S.done[l.id]);
+  app.innerHTML = `<section class="hero">
+    <p class="strip">${B('ATGGTGCATCTGACTCCTGAGGAGAAGTCTGCCGTTACTG')}</p>
+    <h1>Staň sa na chvíľu bioinformatikom</h1>
+    <p class="muted" style="margin:0">Štyri úlohy z tej istej práce, akú robia vedci s DNA pacientov. Za každú správnu odpoveď dostaneš body.</p>
+    <div class="levels">${LV.map(l => `<button class="lvl ${S.done[l.id] ? 'done' : ''}" data-l="${l.id}"><span class="ic">${l.ic}</span><span><h3>${l.id}. ${l.name}</h3><p>${l.d}</p></span><span class="st">${S.done[l.id] ? S.pts[l.id] + ' b ✓' : '▶'}</span></button>`).join('')}</div>
+    <div class="row">${allDone ? '<button class="btn" id="fin">Moje výsledky</button>' : ''}<button class="btn ghost" id="reset">Začať odznova</button></div>
+  </section>`;
+  app.querySelectorAll('.lvl').forEach(b => b.onclick = () => [null, lvl0, lvl1, lvl2, lvl3][+b.dataset.l](0));
+  $('#reset').onclick = () => { S = {pts: {1: 0, 2: 0, 3: 0, 4: 0}, done: {}}; save(); upd(); home(); };
+  if (allDone) $('#fin').onclick = final;
+  window.scrollTo(0, 0);
+}
+function head(n, title, sub) {
+  return `<div class="row" style="justify-content:space-between"><button class="btn ghost" id="back">← Späť</button><span class="small">${sub}</span></div><h2 style="font-size:28px;margin-top:14px">${n}. ${title}</h2>`;
+}
+function bindBack() { $('#back').onclick = home; }
+
+/* ---------- 1. spáruj DNA ---------- */
+const COMP = {A: 'T', T: 'A', C: 'G', G: 'C'};
+const BC = {A: '#4CC38A', C: '#5B9BFF', G: '#F5A524', T: '#F26B6B'};
+const R0 = [
+  {top: 'GATTACA', note: 'Výborne! Každé A má oproti sebe T a každé C má G – preto vieme druhé vlákno vždy dopočítať.'},
+  {top: 'ATGGTGCATCTG', note: 'Super! Toto je začiatok génu pre hemoglobín – ešte sa s ním v hre stretneš.'}
+];
+function helixSVG(top) {
+  const n = top.length, W = 340, H = 130, st = W / n, k = 2 * Math.PI / (st * 10);
+  const y = (x, sg) => 65 + sg * 42 * Math.sin(k * x + .5);
+  const path = sg => 'M' + Array.from({length: 86}, (_, j) => { const x = j * W / 85; return x.toFixed(1) + ',' + y(x, sg).toFixed(1); }).join(' L');
+  let r = '';
+  [...top].forEach((b, i) => { const x = st * (i + .5), a = y(x, 1), c = y(x, -1), m = (a + c) / 2;
+    r += `<line x1="${x}" y1="${a}" x2="${x}" y2="${m}" stroke="${BC[b]}" stroke-width="6"/><line x1="${x}" y1="${m}" x2="${x}" y2="${c}" stroke="${BC[COMP[b]]}" stroke-width="6"/>`; });
+  return `<svg class="fold" style="max-width:460px;margin:0 auto" viewBox="0 0 ${W} ${H}" role="img" aria-label="Dvojzávitnica z tvojich párov báz"><path d="${path(-1)}" stroke="#7F93AB" stroke-width="6" fill="none" stroke-linecap="round"/>${r}<path d="${path(1)}" stroke="#3DDBC4" stroke-width="6" fill="none" stroke-linecap="round"/></svg>`;
+}
+function lvl0(r) {
+  const R = R0[r], n = R.top.length;
+  let i = 0, ft = true;
+  app.innerHTML = head(1, 'Spáruj DNA', `kolo ${r + 1} / ${R0.length}`) + `
+   <div class="stack" style="margin-top:14px">
+    <p class="muted" style="margin:0">DNA má dve vlákna. Písmená sa vždy párujú rovnako: <b class="bA">A</b> s <b class="bT">T</b>, <b class="bC">C</b> s <b class="bG">G</b>. Doplň spodné vlákno – ťukaj na písmená dole.</p>
+    <div class="card" style="padding:14px 10px" id="ladc"></div>
+    <div class="keys" id="keys">${'ACGT'.split('').map(b => `<button class="key" data-b="${b}" style="color:${BC[b]};border-color:${BC[b]}55">${b}</button>`).join('')}</div>
+    <div class="msg info" id="m0">Aké písmeno patrí oproti <b class="b${R.top[0]}">${R.top[0]}</b>?</div>
+   </div>`;
+  bindBack();
+  const draw = () => {
+    let h = `<div class="lad" style="grid-template-columns:22px repeat(${n},minmax(0,1fr)) 22px">`;
+    h += `<div class="end">5′</div>` + [...R.top].map(b => `<div class="tile b${b}">${b}</div>`).join('') + `<div class="end">3′</div>`;
+    h += `<div></div>` + [...R.top].map((b, k) => `<div class="rung">${k < i ? `<i style="background:linear-gradient(${BC[b]} 50%,${BC[COMP[b]]} 50%)"></i>` : ''}</div>`).join('') + `<div></div>`;
+    h += `<div class="end">3′</div>` + [...R.top].map((b, k) => k < i ? `<div class="slot full b${COMP[b]}">${COMP[b]}</div>` : `<div class="slot ${k === i ? 'cur' : ''}"></div>`).join('') + `<div class="end">5′</div>`;
+    $('#ladc').innerHTML = h + '</div>';
+  };
+  draw();
+  app.querySelectorAll('.key').forEach(b => b.onclick = () => {
+    if (i >= n) return;
+    const m = $('#m0');
+    if (b.dataset.b === COMP[R.top[i]]) {
+      if (ft) add(1, 1);
+      i++; ft = true; draw();
+      if (i < n) { m.className = 'msg ok'; m.innerHTML = `Áno! Ďalšie: čo patrí oproti <b class="b${R.top[i]}">${R.top[i]}</b>?`; }
+      else {
+        m.className = 'msg ok'; m.innerHTML = R.note;
+        const box = document.createElement('div'); box.className = 'card stack';
+        box.innerHTML = `<div class="small">Takto sa tvoje dve vlákna stočia do dvojzávitnice:</div>${helixSVG(R.top)}`;
+        const nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = r + 1 < R0.length ? 'Ďalšie kolo →' : 'Hotovo – späť na úlohy';
+        nx.onclick = () => { if (r + 1 < R0.length) lvl0(r + 1); else { S.done[1] = 1; save(); home(); } };
+        box.append(nx); $('#keys').replaceWith(box);
+      }
+    } else {
+      ft = false; shakeEl(b); m.className = 'msg no';
+      m.innerHTML = `Nie. Pamätaj: <b class="bA">A</b>↔<b class="bT">T</b>, <b class="bC">C</b>↔<b class="bG">G</b>. Čo patrí oproti <b class="b${R.top[i]}">${R.top[i]}</b>?`;
+    }
+  });
+}
+
+/* ---------- 2. poskladaj čítania ---------- */
+const R1 = [
+  {seq: 'ATGGTGCATCTGACTCCTGAGGAG', st: [0, 5, 10, 15], len: 9, note: 'Toto je skutočný začiatok génu pre hemoglobín (HBB)! ATG je štartovací signál.'},
+  {seq: 'GGCAAGGTGAACGTGGATGAAGTTGGT', st: [0, 6, 12, 18], len: 9, note: 'Super! Takto program skladá stovky miliónov kúskov naraz.'},
+  {seq: 'CTGTGGGGCAAGGTGAACGTGGATGAAG', st: [0, 5, 10, 15, 20], len: 8, note: 'Výborne – päť kúskov, žiadny problém. Si pripravený/á na ďalšiu úlohu.'}
+];
+function lvl1(r) {
+  const R = R1[r], frags = R.st.map((s, i) => ({i, s, t: R.seq.slice(s, s + R.len)}));
+  const order = shuffle(frags);
+  let placed = [], miss = 0;
+  app.innerHTML = head(2, 'Poskladaj čítania', `kolo ${r + 1} / ${R1.length}`) + `
+   <div class="stack" style="margin-top:14px">
+    <p class="muted" style="margin:0">Ťukaj na kúsky v správnom poradí. Ďalší kúsok musí <b>začínať</b> tými istými písmenami, akými <b>končí</b> poskladaná DNA.</p>
+    <div class="card"><div class="asm" id="asm"></div></div>
+    <div class="frags" id="frags">${order.map(f => `<button class="frag" data-i="${f.i}">${B(f.t)}</button>`).join('')}</div>
+    <div class="msg info" id="msg">Začni kúskom, ktorý je úplne na začiatku – žiadny iný kúsok ho nezakrýva zľava.</div>
+   </div>`;
+  bindBack();
+  const draw = () => {
+    const end = placed.length ? Math.max(...placed.map(f => f.s + R.len)) : 0;
+    const cols = R.seq.length;
+    let h = `<div class="grid" style="grid-template-columns:repeat(${cols},minmax(18px,1fr))">`;
+    for (let c = 0; c < cols; c++) h += `<div class="cell cons">${c < end ? B(R.seq[c]) : '<span style="color:#2A3B57">·</span>'}</div>`;
+    placed.forEach(f => { for (let c = 0; c < cols; c++) h += `<div class="cell">${c >= f.s && c < f.s + R.len ? B(R.seq[c]) : ''}</div>`; });
+    $('#asm').innerHTML = h + '</div>';
+  };
+  draw();
+  app.querySelectorAll('.frag').forEach(b => b.onclick = () => {
+    const f = frags[+b.dataset.i], msg = $('#msg');
+    if (f.i === placed.length) {
+      placed.push(f); b.classList.add('used'); draw();
+      if (placed.length === frags.length) {
+        const p = Math.max(4, 10 - 2 * miss); add(2, p);
+        msg.className = 'msg ok'; msg.innerHTML = `+${p} bodov. ${R.note}`;
+        const nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = r + 1 < R1.length ? 'Ďalšie kolo →' : 'Hotovo – späť na úlohy';
+        nx.onclick = () => { if (r + 1 < R1.length) lvl1(r + 1); else { S.done[2] = 1; save(); home(); } };
+        $('#frags').replaceWith(nx);
+      } else { msg.className = 'msg ok'; msg.textContent = 'Sedí! Hľadaj ďalší kúsok.'; }
+    } else {
+      miss++; shakeEl(b); msg.className = 'msg no';
+      msg.textContent = placed.length ? `Tento nenadväzuje. Poskladaná DNA končí na „${R.seq.slice(Math.max(...placed.map(x => x.s + R.len)) - 3, Math.max(...placed.map(x => x.s + R.len)))}“ – nájdi kúsok, ktorý tak začína.` : 'Toto nie je začiatok. Iný kúsok sa naň zľava napája.';
+    }
+  });
+}
+
+/* ---------- 3. z DNA bielkovina ---------- */
+const AA = {AUG: 'Metionín (štart)', GUG: 'Valín', GUU: 'Valín', CAU: 'Histidín', CAC: 'Histidín', CUG: 'Leucín', ACU: 'Treonín', CCU: 'Prolín', GAG: 'Kyselina glutámová', GAA: 'Kyselina glutámová', AAG: 'Lyzín', UCU: 'Serín', GGC: 'Glycín', GCC: 'Alanín', UGG: 'Tryptofán', UAA: 'STOP'};
+const NAMES = [...new Set(Object.values(AA))];
+const DNA2 = 'ATGGTGCATCTGACTCCTGAGGAG';
+const CODS = DNA2.match(/.{3}/g);
+const rna = s => s.replace(/T/g, 'U');
+const QS = [
+  {q: 'Mutácia! V 7. kodóne sa zmenilo jedno písmeno: GAG → GTG. Akú aminokyselinu teraz kóduje?', cod: 'GUG', ok: 'Valín', at: 6, after: 'Presne! Kyselina glutámová sa zmenila na valín. Táto jediná zmena spôsobuje <b>kosáčikovitú anémiu</b> – hemoglobín sa zlepuje a červené krvinky majú tvar kosáka.'},
+  {q: 'Iná zmena: v 3. kodóne CAT → CAC. Čo sa stane s bielkovinou?', cod: 'CAC', ok: 'Histidín', at: 2, after: 'Áno – stále histidín! Takáto zmena je <b>tichá</b>: písmeno v DNA je iné, bielkovina zostane rovnaká. Takúto zmenu má väčšina ľudí na svete.'}
+];
+function codeTable() {
+  return `<details><summary>Tabuľka kodónov (ťukni)</summary><table class="code">${Object.entries(AA).sort().map(([k, v]) => `<tr><td>${B(k)}</td><td>${v}</td></tr>`).join('')}</table></details>`;
+}
+function opts(correct, r) { return shuffle([correct, ...shuffle(NAMES.filter(n => n !== correct), r).slice(0, 3)], r); }
+function lvl2() {
+  let i = 0, firstTry = true, chain = [], rnaOn = false;
+  const r = rng(42);
+  app.innerHTML = head(3, 'Z DNA bielkovina', 'gén HBB – hemoglobín') + `
+   <div class="stack" style="margin-top:14px">
+    <p class="muted" style="margin:0">Bunka najprv prepíše DNA na <b>mRNA</b> (T sa zmení na U). Potom ribozóm číta po <b>trojiciach písmen (kodónoch)</b> a ku každej pridá jednu aminokyselinu.</p>
+    <div class="card stack"><div class="small" id="lab">DNA</div><div class="dna" id="dna"></div></div>
+    <div id="play"></div>
+    <div class="card"><div class="small" style="margin-bottom:8px">Tvoja bielkovina</div><div class="chain" id="chain"><span class="small">zatiaľ prázdna</span></div></div>
+    ${codeTable()}
+   </div>`;
+  bindBack();
+  const drawDNA = (hl = -1, src = CODS) => { $('#dna').innerHTML = src.map((c, k) => `<span class="cod ${k === hl ? 'on' : ''} ${k < i && hl >= 0 ? 'done' : ''}">${B(rnaOn ? rna(c) : c)}</span>`).join(''); };
+  const drawChain = (mutAt = -1) => { $('#chain').innerHTML = chain.map((a, k) => `<span class="aa ${k === mutAt ? 'mut' : ''}">${a}</span>`).join(''); };
+  drawDNA();
+  $('#play').innerHTML = `<button class="btn" id="tr">Prepíš DNA na mRNA (T → U)</button>`;
+  $('#tr').onclick = () => { rnaOn = true; $('#lab').textContent = 'mRNA'; ask(); };
+  function ask() {
+    drawDNA(i);
+    const c = rna(CODS[i]), right = AA[c];
+    $('#play').innerHTML = `<div class="card stack"><div>Kodón <b class="mono">${B(c)}</b> kóduje…</div><div class="opts">${opts(right, r).map(o => `<button class="opt">${o}</button>`).join('')}</div><div class="msg info" id="m2">Pomôž si tabuľkou kodónov dole.</div></div>`;
+    $('#play').querySelectorAll('.opt').forEach(b => b.onclick = () => {
+      if (b.textContent === right) {
+        if (firstTry) add(3, 2);
+        chain.push(right.replace(' (štart)', '')); drawChain(); i++; firstTry = true;
+        if (i < CODS.length) ask(); else foldView();
+      } else { firstTry = false; b.classList.add('wrong'); shakeEl(b); $('#m2').className = 'msg no'; $('#m2').textContent = 'Nie, skús to nájsť v tabuľke.'; }
+    });
+  }
+  function foldPts() {
+    const pts = [], segs = [[0, 10], [2, null], [125, 9], [2, null], [245, 9]];
+    let x = 0, y = 0, ang = 0;
+    segs.forEach(([a, nb]) => {
+      if (nb === null) { for (let j = 0; j < a; j++) { ang += 60; x += 11 * Math.cos(ang * Math.PI / 180); y += 11 * Math.sin(ang * Math.PI / 180); pts.push([x, y]); } ang -= 120; return; }
+      ang = a; const d = [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180)], p = [-d[1], d[0]];
+      const bx = x, by = y;
+      for (let j = 0; j < nb; j++) { const w = 9 * Math.sin(j * 1.75); x = bx + d[0] * j * 11; y = by + d[1] * j * 11; pts.push([x + p[0] * w, y + p[1] * w]); }
+    });
+    const cx = pts.reduce((s, q) => s + q[0], 0) / pts.length, cy = pts.reduce((s, q) => s + q[1], 0) / pts.length;
+    return pts.map(([a, b]) => [170 + (a - cx) * 1.25, 110 + (b - cy) * 1.25]);
+  }
+  function foldView() {
+    const N = 30, line = Array.from({length: N}, (_, k) => [14 + k * 10.9, 110]), fp = foldPts().slice(0, N);
+    while (fp.length < N) fp.push(fp[fp.length - 1]);
+    $('#play').innerHTML = `<div class="card stack"><div><b>Hotovo – toto je tvoja bielkovina!</b> Zatiaľ je to len dlhá šnúrka aminokyselín. Celý reťazec beta-globínu má 146 aminokyselín, ty si urobil/a prvých 8 (tyrkysové).</div>
+      <svg class="fold" id="fsvg" style="max-width:420px;margin:0 auto" viewBox="0 0 340 220" role="img" aria-label="Reťazec aminokyselín, ktorý sa zloží do klbka zo skrutkovíc"></svg>
+      <button class="btn" id="fbtn">Zlož bielkovinu</button><div class="msg info" id="fm">Bielkovina nezostane rovná – sama sa poskladá do presného 3D tvaru.</div></div>`;
+    const svg = $('#fsvg');
+    const render = P => {
+      svg.innerHTML = `<polyline points="${P.map(q => q.join(',')).join(' ')}" fill="none" stroke="#5B6B85" stroke-width="3" stroke-linejoin="round"/>` +
+        P.map((q, k) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${k < 8 ? 7 : 5.5}" fill="${k < 8 ? '#3DDBC4' : '#8095AE'}" stroke="#0E1726" stroke-width="1.5"/>`).join('');
+    };
+    render(line);
+    $('#fbtn').onclick = () => {
+      $('#fbtn').disabled = true; const t0 = performance.now(), dur = 1800;
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const step = now => {
+        let t = reduce ? 1 : Math.min(1, (now - t0) / dur); const e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+        render(line.map((q, k) => [q[0] + (fp[k][0] - q[0]) * e, q[1] + (fp[k][1] - q[1]) * e]));
+        if (t < 1) requestAnimationFrame(step);
+        else {
+          const m = $('#fm'); m.className = 'msg ok';
+          m.innerHTML = 'Bielkovina sa zložila do klbka. Beta-globín tvoria hlavne <b>skrutkovice (α-helixy)</b> – tu vidíš len veľmi zjednodušenú schému. Štyri takéto reťazce spolu tvoria <b>hemoglobín</b>, ktorý v krvinkách prenáša kyslík.';
+          const nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = 'Čo urobí mutácia? →';
+          nx.onclick = () => mutations(0); $('#fbtn').replaceWith(nx);
+        }
+      };
+      requestAnimationFrame(step);
+    };
+  }
+  const RBC = `<div class="card stack"><div class="rbc">
+    <div><svg viewBox="0 0 140 140" role="img" aria-label="Zdravá krvinka: okrúhly disk"><circle cx="70" cy="62" r="46" fill="#D9454A"/><circle cx="70" cy="62" r="20" fill="#E8777A"/>${[0,1,2,3,4].map(k => `<circle cx="${40 + k * 15}" cy="128" r="5" fill="#3DDBC4"/>`).join('')}</svg><div class="small"><b style="color:var(--ink)">Zdravá krvinka</b><br>hemoglobín voľne pláva</div></div>
+    <div><svg viewBox="0 0 140 140" role="img" aria-label="Kosáčikovitá krvinka: tvar kosáka"><path d="M22 92 C30 30 110 18 124 52 C96 38 54 50 40 98 Z" fill="#D9454A"/>${[0,1,2,3,4].map(k => `<circle cx="${42 + k * 11}" cy="128" r="5" fill="#F26B6B"/>`).join('')}</svg><div class="small"><b style="color:var(--ink)">Kosáčikovitá krvinka</b><br>hemoglobín sa zlepí do vlákien</div></div>
+  </div><div class="small">Valín namiesto kyseliny glutámovej robí povrch hemoglobínu „lepkavým“. Molekuly sa spoja do dlhých vlákien a tie krvinku zdeformujú do tvaru kosáka. Takéto krvinky sa zasekávajú v cievach. (Zjednodušená schéma.)</div></div>`;
+  function mutations(k) {
+    const Q = QS[k];
+    const mutCods = CODS.map(rna); mutCods[Q.at] = Q.cod;
+    $('#lab').textContent = 'mRNA so zmenou'; rnaOn = false;
+    $('#dna').innerHTML = mutCods.map((c, x) => `<span class="cod ${x === Q.at ? 'on' : ''}">${B(c)}</span>`).join('');
+    let ft = true;
+    $('#play').innerHTML = `<div class="card stack"><div>${Q.q}</div><div class="opts">${opts(Q.ok, r).map(o => `<button class="opt">${o}</button>`).join('')}</div><div class="msg info" id="m2">Kodón ${B(Q.cod)} – pozri tabuľku.</div></div>`;
+    $('#play').querySelectorAll('.opt').forEach(b => b.onclick = () => {
+      if (b.textContent === Q.ok) {
+        if (ft) add(3, 5);
+        const old = chain[Q.at]; chain[Q.at] = Q.ok; drawChain(Q.at); chain[Q.at] = old;
+        const m = $('#m2'); m.className = 'msg ok'; m.innerHTML = Q.after;
+        $('#play').querySelector('.opts').remove();
+        const nx = document.createElement('button'); nx.className = 'btn'; nx.textContent = k + 1 < QS.length ? 'Ďalšia zmena →' : 'Hotovo – späť na úlohy';
+        nx.onclick = () => { if (k + 1 < QS.length) { drawChain(); mutations(k + 1); } else { S.done[3] = 1; save(); home(); } };
+        $('#play .card').append(nx);
+        if (k === 0) $('#play').insertAdjacentHTML('beforeend', RBC);
+      } else { ft = false; b.classList.add('wrong'); shakeEl(b); }
+    });
+  }
+}
+
+/* ---------- 4. nájdi variant ---------- */
+const R3 = [
+  {ref: 'CTGACTCCTGAGGA', v: 10, alt: 'T', n: 10, frac: .5, err: 1, seed: 3, q: {t: 'Asi polovica čítaní má iné písmeno. Čo to znamená?', o: ['Heterozygot – zmenená je jedna z dvoch kópií', 'Homozygot – zmenené sú obe kópie'], ok: 0}, tip: 'Hľadaj stĺpec, kde má iné písmeno <b>veľa</b> čítaní, nie len jedno.'},
+  {ref: 'GGCAAGGTGAACGT', v: 4, alt: 'G', n: 9, frac: 1, err: 2, seed: 8, q: {t: 'Všetky čítania majú G. Čo to znamená?', o: ['Heterozygot – zmenená je jedna z dvoch kópií', 'Homozygot – zmenené sú obe kópie'], ok: 1}, tip: 'Pozor, sekvenátor sa tu pomýlil dvakrát. Ojedinelé písmená ignoruj.'},
+  {ref: 'TCTGCCGTTACTGC', v: 7, alt: 'A', n: 3, frac: .34, err: 0, seed: 5, q: {t: 'Iné písmeno má iba jedno čítanie z troch. Je to istý variant?', o: ['Áno, určite je to variant', 'Nedá sa povedať – potrebujeme viac čítaní'], ok: 1}, tip: 'Tu je čítaní veľmi málo – presne ako v niektorých skutočných vzorkách.'},
+  {ref: 'ACTCCTGAGGAGAA', v: 7, alt: 'T', n: 10, frac: .5, err: 1, seed: 21, q: null, tip: 'Posledný prípad: gén pre hemoglobín. Nájdi zmenu.', after: 'Správne! GAG → GTG je mutácia <b>kosáčikovitej anémie</b>. Polovica čítaní = pacient je <b>nosič</b>: je zdravý a navyše odolnejší voči malárii.'}
+];
+function makeReads(R) {
+  const r = rng(R.seed), L = R.ref.length, reads = [];
+  for (let k = 0; k < R.n; k++) {
+    let s = R.v - Math.floor(r() * 14), e = s + 9 + Math.floor(r() * 10);
+    if (e < R.v + 1) e = R.v + 1 + Math.floor(r() * 3);
+    reads.push({s: Math.max(0, s), e: Math.min(L - 1, e), rev: r() < .5, b: {}});
+  }
+  const cov = reads.filter(x => x.s <= R.v && x.e >= R.v);
+  const nAlt = Math.max(1, Math.round(cov.length * R.frac));
+  cov.slice(0, nAlt).forEach(x => x.b[R.v] = R.alt);
+  for (let k = 0; k < R.err; k++) {
+    const x = reads[(k * 3 + 2) % reads.length];
+    let c = x.s + Math.floor(r() * (x.e - x.s + 1));
+    if (c === R.v) c = c > x.s ? c - 1 : c + 1;
+    x.b[c] = 'ACGT'.replace(R.ref[c], '')[Math.floor(r() * 3)];
+  }
+  return shuffle(reads, r);
+}
+function lvl3(rd) {
+  const R = R3[rd], reads = makeReads(R), L = R.ref.length;
+  let miss = 0, solved = false;
+  app.innerHTML = head(4, 'Nájdi variant', `prípad ${rd + 1} / ${R3.length}`) + `
+   <div class="stack" style="margin-top:14px">
+    <p class="muted" style="margin:0">Hore je referenčný genóm, pod ním čítania pacienta. <b>Ťukni na stĺpec</b>, kde sa pacient naozaj líši. ${R.tip}</p>
+    <div class="card" style="padding:14px 10px"><div class="pile" id="pile" style="grid-template-columns:repeat(${L},minmax(0,1fr))"></div></div>
+    <div class="legend"><span><span class="mono" style="color:#6F84A0">. ,</span> zhoda (predné / zadné vlákno)</span><span><span class="mono bT">T</span> iné písmeno</span></div>
+    <div class="msg info" id="m3">Ťukni na stĺpec.</div>
+    <div id="q3"></div>
+   </div>`;
+  bindBack();
+  const draw = (mark = {}) => {
+    let h = '';
+    for (let c = 0; c < L; c++) h += `<div class="pc ref ${mark[c] || ''}" data-c="${c}">${B(R.ref[c])}</div>`;
+    reads.forEach(x => { for (let c = 0; c < L; c++) {
+      let t = '', cl = '';
+      if (c >= x.s && c <= x.e) { const b = x.b[c]; t = b ? `<span class="b${b}">${x.rev ? b.toLowerCase() : b}</span>` : (x.rev ? ',' : '.'); if (!b) cl = 'dot'; }
+      h += `<div class="pc ${cl} ${mark[c] || ''}" data-c="${c}">${t}</div>`;
+    } });
+    $('#pile').innerHTML = h;
+  };
+  draw();
+  $('#pile').onclick = e => {
+    const el = e.target.closest('[data-c]'); if (!el || solved) return;
+    const c = +el.dataset.c, m = $('#m3');
+    if (c === R.v) {
+      solved = true; draw({[c]: 'good'});
+      const p = Math.max(4, 10 - 3 * miss);
+      if (!R.q) { add(4, p); m.className = 'msg ok'; m.innerHTML = `+${p} bodov. ${R.after}`; next(); return; }
+      add(4, Math.max(2, p - 4)); m.className = 'msg ok'; m.innerHTML = `Našiel/našla si ho! Ešte jedna otázka za ďalšie body:`;
+      $('#q3').innerHTML = `<div class="card stack"><div>${R.q.t}</div>${R.q.o.map((o, k) => `<button class="opt" data-k="${k}">${o}</button>`).join('')}</div>`;
+      let ft = true;
+      $('#q3').querySelectorAll('.opt').forEach(b => b.onclick = () => {
+        if (+b.dataset.k === R.q.ok) { if (ft) add(4, 4); $('#q3').innerHTML = `<div class="msg ok">Správne!</div>`; next(); }
+        else { ft = false; b.classList.add('wrong'); shakeEl(b); }
+      });
+    } else {
+      miss++; draw({[c]: 'badc'}); m.className = 'msg no';
+      const n = reads.filter(x => x.b[c]).length;
+      m.textContent = n ? 'Tu má iné písmeno len jedno čítanie – to je chyba sekvenátora, nie variant.' : 'V tomto stĺpci sú všetky čítania rovnaké ako referencia.';
+    }
+  };
+  function next() {
+    const nx = document.createElement('button'); nx.className = 'btn'; nx.style.marginTop = '4px';
+    nx.textContent = rd + 1 < R3.length ? 'Ďalší prípad →' : 'Hotovo – späť na úlohy';
+    nx.onclick = () => { if (rd + 1 < R3.length) lvl3(rd + 1); else { S.done[4] = 1; save(); home(); } };
+    $('#q3').append(nx);
+  }
+}
+
+/* ---------- výsledky ---------- */
+function final() {
+  const t = total(), m = MAX[1] + MAX[2] + MAX[3] + MAX[4], f = t / m;
+  const badge = f >= .85 ? 'Hlavný bioinformatik' : f >= .6 ? 'Genetický detektív' : 'Laborant v zácviku';
+  app.innerHTML = `<section class="final card">
+    <p class="small" style="margin:0">Tvoje skóre</p>
+    <div class="big">${t}</div><p class="muted" style="margin:0">z ${m} bodov</p>
+    <div class="badge">${badge}</div>
+    <p class="muted" style="margin:0;max-width:440px">Doplnil/a si druhé vlákno DNA, poskladal/a čítania ako zarovnávací program, preložil/a gén na bielkovinu a odlíšil/a skutočný variant od chyby prístroja. Presne toto robia bioinformatici s DNA pacientov.</p>
+    <p class="small" style="margin:0">Páry ${S.pts[1]} b · Skladanie ${S.pts[2]} b · Bielkovina ${S.pts[3]} b · Varianty ${S.pts[4]} b</p>
+    <button class="btn ghost" id="h">Späť na úlohy</button></section>`;
+  $('#h').onclick = home;
+}
+
+upd(); home();
+}
+</script>
+</body>
+</html>
